@@ -1,0 +1,233 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  OPERATOR
+  VIEWER
+}
+
+enum OperatorStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  ARCHIVED
+  DEACTIVATED
+}
+
+enum TaskStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum DocumentCategory {
+  PROTOCOL
+  PROCEDURE
+  REPORT
+  ORGANIZATIONAL
+  UNIT_DOCUMENTATION
+  COMMUNICATION
+  ADMINISTRATIVE
+}
+
+model User {
+  id String @id @default(cuid())
+  email String @unique
+  passwordHash String
+  name String
+  role UserRole @default(VIEWER)
+  accessLevel Int @default(1)
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  operator Operator?
+  activityLogs ActivityLog[]
+  createdTasks Task[] @relation("CreatedTasks")
+  responsibleTasks Task[] @relation("ResponsibleTasks")
+  assignedTasks TaskAssignment[]
+  taskComments TaskComment[]
+  documents Document[]
+  documentVersions DocumentVersion[]
+  notices Notice[]
+}
+
+model Unit {
+  id String @id @default(cuid())
+  name String
+  code String @unique
+  description String?
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  operators Operator[]
+  tasks Task[]
+  documents Document[]
+}
+
+model Operator {
+  id String @id @default(cuid())
+  operatorNumber String @unique
+  nickname String
+  firstName String?
+  lastName String?
+  rankPosition String
+  accessLevel Int
+  joinedAt DateTime
+  status OperatorStatus @default(ACTIVE)
+  notes String?
+  unitId String?
+  userId String? @unique
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  unit Unit? @relation(fields: [unitId], references: [id])
+  user User? @relation(fields: [userId], references: [id])
+  rankHistory RankHistory[]
+  positionHistory PositionHistory[]
+  taskAssignments TaskAssignment[]
+  responsibleTasks Task[] @relation("OperatorResponsibleTasks")
+}
+
+model RankHistory {
+  id String @id @default(cuid())
+  operatorId String
+  rank String
+  changedAt DateTime @default(now())
+  changedBy String
+  note String?
+  operator Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+}
+
+model PositionHistory {
+  id String @id @default(cuid())
+  operatorId String
+  position String
+  changedAt DateTime @default(now())
+  changedBy String
+  note String?
+  operator Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+}
+
+model Task {
+  id String @id @default(cuid())
+  reference String @unique
+  title String
+  description String?
+  priority TaskPriority @default(NORMAL)
+  status TaskStatus @default(NEW)
+  dueAt DateTime?
+  unitId String?
+  createdById String
+  responsibleId String?
+  operatorResponsibleId String?
+  completedAt DateTime?
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  unit Unit? @relation(fields: [unitId], references: [id])
+  createdBy User @relation("CreatedTasks", fields: [createdById], references: [id])
+  responsible User? @relation("ResponsibleTasks", fields: [responsibleId], references: [id])
+  operatorResponsible Operator? @relation("OperatorResponsibleTasks", fields: [operatorResponsibleId], references: [id])
+  assignments TaskAssignment[]
+  comments TaskComment[]
+  updates TaskUpdate[]
+}
+
+model TaskAssignment {
+  id String @id @default(cuid())
+  taskId String
+  operatorId String
+  userId String?
+  assignedAt DateTime @default(now())
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  operator Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+  @@unique([taskId, operatorId])
+}
+
+model TaskComment {
+  id String @id @default(cuid())
+  taskId String
+  authorId String
+  body String
+  createdAt DateTime @default(now())
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id])
+}
+
+model TaskUpdate {
+  id String @id @default(cuid())
+  taskId String
+  description String
+  createdBy String
+  createdAt DateTime @default(now())
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+}
+
+model Document {
+  id String @id @default(cuid())
+  documentNumber String @unique
+  title String
+  category DocumentCategory
+  accessLevel Int @default(1)
+  content String?
+  attachmentUrl String?
+  unitId String?
+  authorId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  archivedAt DateTime?
+  unit Unit? @relation(fields: [unitId], references: [id])
+  author User @relation(fields: [authorId], references: [id])
+  versions DocumentVersion[]
+}
+
+model DocumentVersion {
+  id String @id @default(cuid())
+  documentId String
+  title String
+  content String?
+  changedById String
+  createdAt DateTime @default(now())
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  changedBy User @relation(fields: [changedById], references: [id])
+}
+
+model Notice {
+  id String @id @default(cuid())
+  title String
+  body String
+  accessLevel Int @default(1)
+  publishedAt DateTime @default(now())
+  authorId String
+  author User @relation(fields: [authorId], references: [id])
+}
+
+model ActivityLog {
+  id String @id @default(cuid())
+  eventType String
+  description String
+  userId String?
+  userName String
+  metadata Json?
+  createdAt DateTime @default(now())
+  user User? @relation(fields: [userId], references: [id])
+  @@index([createdAt])
+  @@index([eventType])
+}
